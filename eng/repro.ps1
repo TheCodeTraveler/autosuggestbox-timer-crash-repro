@@ -2,11 +2,12 @@
 # The CI workflow calls this script stage by stage, so a local run and CI use the same build arguments.
 param(
     [Parameter(Mandatory)][string]$Job,
+    [string]$ExpectedFile = (Join-Path $PSScriptRoot 'expected.json'),
     [ValidateSet('All', 'Build', 'Run', 'Assert')][string]$Stage = 'All'
 )
 $ErrorActionPreference = 'Stop'
 
-$expected = Get-Content (Join-Path $PSScriptRoot 'expected.json') -Raw | ConvertFrom-Json
+$expected = Get-Content $ExpectedFile -Raw | ConvertFrom-Json
 $jobDefinition = $expected.jobs.$Job
 if ($null -eq $jobDefinition) { throw "Unknown job '$Job'." }
 $repositoryRoot = Split-Path $PSScriptRoot -Parent

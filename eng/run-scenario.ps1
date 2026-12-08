@@ -66,7 +66,8 @@ if ($null -ne $crashEvent) {
 }
 
 $progressPath = Join-Path $ResultsDirectory 'progress.log'
-$lastProgressLine = if (Test-Path $progressPath) { (Get-Content $progressPath | Select-Object -Last 1) } else { $null }
+# Cast to string: Get-Content output carries PowerShell note properties that Windows PowerShell 5.1 serializes as an object.
+$lastProgressLine = if (Test-Path $progressPath) { [string](Get-Content -LiteralPath $progressPath -Tail 1) } else { $null }
 
 # Informational only: symbols for a self-contained Microsoft.UI.Xaml.dll may be unavailable, so a debugger problem never fails the run.
 $topFrames = $null

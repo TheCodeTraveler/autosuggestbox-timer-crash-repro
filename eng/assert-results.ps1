@@ -2,17 +2,19 @@
 # "observe" never passes: it marks a discovery run whose expectations are not decided yet.
 param(
     [Parameter(Mandatory)][string]$Job,
+    [string]$ExpectedFile = (Join-Path $PSScriptRoot 'expected.json'),
     [string]$ResultsRoot = (Join-Path $PSScriptRoot '..\results')
 )
 $ErrorActionPreference = 'Stop'
 
-$expected = Get-Content (Join-Path $PSScriptRoot 'expected.json') -Raw | ConvertFrom-Json
+$expected = Get-Content $ExpectedFile -Raw | ConvertFrom-Json
 $jobDefinition = $expected.jobs.$Job
 if ($null -eq $jobDefinition) { throw "Unknown job '$Job'." }
 
 function Read-Json($path) { if (Test-Path $path) { Get-Content $path -Raw | ConvertFrom-Json } else { $null } }
 
 function Get-Outcome($directory, $scenario) {
+    $maxReleaseMs = if ($null -ne $scenario.maxReleaseMs) { [int]$scenario.maxReleaseMs } else { 120 }
     $process = Read-Json (Join-Path $directory 'process.json')
     $result = Read-Json (Join-Path $directory 'result.json')
     $progressPath = Join-Path $directory 'progress.log'
@@ -20,13 +22,16 @@ function Get-Outcome($directory, $scenario) {
 
     if ($null -eq $process) { return @{ kind = 'missing'; detail = 'no process.json' } }
 
+    # The last line comes from progress.log, which is plain text, not from process.json.
+    $lastLine = if ($progress.Count -gt 0) { [string]$progress[-1] } else { '' }
+
     $isAccessViolation = ($process.exitCodeHex -eq '0xC0000005')
     if ($isAccessViolation) {
         $isMuxFault = ($process.faultingModule -eq 'Microsoft.UI.Xaml.dll') -and ($process.exceptionCode -eq 'c0000005' -or $process.exceptionCode -eq '0xc0000005')
-        $diedInRound = ($process.lastProgressLine -match '^round \d+ (releasing|released|collected)')
+        $diedInRound = ($lastLine -match '^round \d+ (window-closed|releasing|released|collected)')
         $releaseLines = $progress | Where-Object { $_ -match 'released \+(\d+) ms' } | ForEach-Object { [int]([regex]::Match($_, 'released \+(\d+) ms').Groups[1].Value) }
-        $hasEarlyRelease = @($releaseLines | Where-Object { $_ -lt 120 }).Count -gt 0
-        $detail = "module=$($process.faultingModule) $($process.faultingModuleVersion) offset=$($process.faultOffset) last='$($process.lastProgressLine)'"
+        $hasEarlyRelease = @($releaseLines | Where-Object { $_ -le $maxReleaseMs }).Count -gt 0
+        $detail = "module=$($process.faultingModule) $($process.faultingModuleVersion) offset=$($process.faultOffset) last='$lastLine'"
         if ($isMuxFault -and $diedInRound -and $hasEarlyRelease) { return @{ kind = 'crash'; detail = $detail } }
         return @{ kind = 'other-crash'; detail = "$detail muxFault=$isMuxFault diedInRound=$diedInRound hasEarlyRelease=$hasEarlyRelease" }
     }
@@ -36,7 +41,7 @@ function Get-Outcome($directory, $scenario) {
         return @{ kind = 'clean'; detail = $detail; result = $result }
     }
 
-    return @{ kind = 'failed'; detail = "exit=$($process.exitCodeHex) timedOut=$($process.timedOut) error=$($result.error) last='$($process.lastProgressLine)'" }
+    return @{ kind = 'failed'; detail = "exit=$($process.exitCodeHex) timedOut=$($process.timedOut) error=$($result.error) last='$lastLine'" }
 }
 
 $rows = New-Object System.Collections.Generic.List[string]

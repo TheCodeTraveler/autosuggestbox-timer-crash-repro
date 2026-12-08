@@ -1,12 +1,13 @@
 # Runs every scenario of one job (see eng/expected.json), each in its own process, with its repeats.
 param(
     [Parameter(Mandatory)][string]$Job,
+    [string]$ExpectedFile = (Join-Path $PSScriptRoot 'expected.json'),
     [string]$AppDirectory = (Join-Path $PSScriptRoot '..\artifacts\app'),
     [string]$ResultsRoot = (Join-Path $PSScriptRoot '..\results')
 )
 $ErrorActionPreference = 'Stop'
 
-$expected = Get-Content (Join-Path $PSScriptRoot 'expected.json') -Raw | ConvertFrom-Json
+$expected = Get-Content $ExpectedFile -Raw | ConvertFrom-Json
 $jobDefinition = $expected.jobs.$Job
 if ($null -eq $jobDefinition) { throw "Unknown job '$Job'." }
 
