@@ -1,0 +1,256 @@
+{
+  "jobs": {
+    "maui-11.0.10": {
+      "app": "MauiSearchBarRepro",
+      "scenarios": [
+        {
+          "name": "maui-bug",
+          "expect": "crash",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "maui-text-at-construction",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "maui-page-pop",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "maui-await-textchanged",
+          "expect": "clean",
+          "repeats": 2,
+          "rounds": 50,
+          "requireTextChangedSeen": true
+        },
+        {
+          "name": "maui-delay",
+          "expect": "clean",
+          "repeats": 2,
+          "rounds": 50
+        },
+        {
+          "name": "maui-fix-keepalive",
+          "expect": "clean",
+          "repeats": 2,
+          "rounds": 50
+        },
+        {
+          "name": "maui-template-count",
+          "expect": "observe",
+          "repeats": 1,
+          "rounds": 10
+        }
+      ]
+    },
+    "maui-11.0.20": {
+      "app": "MauiSearchBarRepro",
+      "scenarios": [
+        {
+          "name": "maui-bug",
+          "expect": "crash",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "maui-text-at-construction",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "maui-page-pop",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "maui-await-textchanged",
+          "expect": "clean",
+          "repeats": 2,
+          "rounds": 50,
+          "requireTextChangedSeen": true
+        },
+        {
+          "name": "maui-delay",
+          "expect": "clean",
+          "repeats": 2,
+          "rounds": 50
+        },
+        {
+          "name": "maui-fix-keepalive",
+          "expect": "clean",
+          "repeats": 2,
+          "rounds": 50
+        },
+        {
+          "name": "maui-template-count",
+          "expect": "observe",
+          "repeats": 1,
+          "rounds": 10
+        }
+      ]
+    },
+    "maui-11.0.30-inflight": {
+      "app": "MauiSearchBarRepro",
+      "scenarios": [
+        {
+          "name": "maui-bug",
+          "expect": "crash",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "maui-await-textchanged",
+          "expect": "clean",
+          "repeats": 2,
+          "rounds": 50,
+          "requireTextChangedSeen": true
+        }
+      ]
+    },
+    "maui-11.0.20-winappsdk-2.7.0": {
+      "app": "MauiSearchBarRepro",
+      "scenarios": [
+        {
+          "name": "maui-bug",
+          "expect": "crash",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "maui-await-textchanged",
+          "expect": "clean",
+          "repeats": 2,
+          "rounds": 50,
+          "requireTextChangedSeen": true
+        }
+      ]
+    },
+    "winui-2.5.1": {
+      "app": "WinUIAutoSuggestBoxRepro",
+      "scenarios": [
+        {
+          "name": "winui-text-at-construction",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "winui-bug",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "winui-maui-replay",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "winui-theme-refresh",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "winui-event-subscriptions",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "winui-await-textchanged",
+          "expect": "clean",
+          "repeats": 2,
+          "rounds": 50,
+          "requireTextChangedSeen": true
+        },
+        {
+          "name": "winui-keepalive",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "winui-template-count",
+          "expect": "observe",
+          "repeats": 1,
+          "rounds": 10
+        },
+        {
+          "name": "winui-maui-replay-template-count",
+          "expect": "observe",
+          "repeats": 1,
+          "rounds": 10
+        }
+      ]
+    },
+    "winui-2.7.0": {
+      "app": "WinUIAutoSuggestBoxRepro",
+      "scenarios": [
+        {
+          "name": "winui-text-at-construction",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "winui-bug",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "winui-maui-replay",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "winui-theme-refresh",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "winui-event-subscriptions",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "winui-await-textchanged",
+          "expect": "clean",
+          "repeats": 2,
+          "rounds": 50,
+          "requireTextChangedSeen": true
+        },
+        {
+          "name": "winui-keepalive",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50
+        },
+        {
+          "name": "winui-template-count",
+          "expect": "observe",
+          "repeats": 1,
+          "rounds": 10
+        },
+        {
+          "name": "winui-maui-replay-template-count",
+          "expect": "observe",
+          "repeats": 1,
+          "rounds": 10
+        }
+      ]
+    }
+  }
+}

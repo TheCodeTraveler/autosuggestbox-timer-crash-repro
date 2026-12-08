@@ -1,0 +1,96 @@
+name: Repro
+
+on:
+    push:
+    workflow_dispatch:
+
+jobs:
+    repro:
+        name: ${{ matrix.name }}
+        runs-on: windows-2025
+        timeout-minutes: 60
+        permissions:
+            contents: read
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    -   name: maui 11.0.10 (WinAppSDK 2.5.1)
+                        job: maui-11.0.10
+                        project: src/MauiSearchBarRepro/MauiSearchBarRepro.csproj
+                        needsMauiWorkload: true
+                        buildArguments: -p:ReproMauiVersion=11.0.10
+                    -   name: maui 11.0.20 (WinAppSDK 2.5.1)
+                        job: maui-11.0.20
+                        project: src/MauiSearchBarRepro/MauiSearchBarRepro.csproj
+                        needsMauiWorkload: true
+                        buildArguments: -p:ReproMauiVersion=11.0.20
+                    -   name: maui 11.0.30-ci.inflight.26601.19 (WinAppSDK 2.5.1)
+                        job: maui-11.0.30-inflight
+                        project: src/MauiSearchBarRepro/MauiSearchBarRepro.csproj
+                        needsMauiWorkload: true
+                        buildArguments: -p:ReproMauiVersion=11.0.30-ci.inflight.26601.19 -p:RestoreAdditionalProjectSources=https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet11/nuget/v3/index.json
+                    -   name: maui 11.0.20 (WinAppSDK 2.7.0)
+                        job: maui-11.0.20-winappsdk-2.7.0
+                        project: src/MauiSearchBarRepro/MauiSearchBarRepro.csproj
+                        needsMauiWorkload: true
+                        buildArguments: -p:ReproMauiVersion=11.0.20 -p:ReproWindowsAppSdkVersion=2.7.0
+                    -   name: winui (WinAppSDK 2.5.1)
+                        job: winui-2.5.1
+                        project: src/WinUIAutoSuggestBoxRepro/WinUIAutoSuggestBoxRepro.csproj
+                        needsMauiWorkload: false
+                        buildArguments: -p:ReproWindowsAppSdkVersion=2.5.1
+                    -   name: winui (WinAppSDK 2.7.0)
+                        job: winui-2.7.0
+                        project: src/WinUIAutoSuggestBoxRepro/WinUIAutoSuggestBoxRepro.csproj
+                        needsMauiWorkload: false
+                        buildArguments: -p:ReproWindowsAppSdkVersion=2.7.0
+        steps:
+            -   name: Checkout code
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            -   name: Setup .NET SDK from global.json
+                uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+                with:
+                    global-json-file: global.json
+
+            -   name: Install .NET MAUI workload
+                if: matrix.needsMauiWorkload
+                run: dotnet workload install maui-windows
+
+            -   name: Build the app
+                shell: powershell
+                run: dotnet build "${{ matrix.project }}" -c Release -o artifacts/app ${{ matrix.buildArguments }}
+
+            -   name: Record versions
+                if: '!cancelled()'
+                shell: powershell
+                run: |
+                    New-Item -ItemType Directory -Force -Path results/${{ matrix.job }} | Out-Null
+                    $versions = "results/${{ matrix.job }}/versions.txt"
+                    dotnet --info | Out-File $versions
+                    dotnet workload list | Out-File $versions -Append
+                    "ImageOS=$env:ImageOS ImageVersion=$env:ImageVersion" | Out-File $versions -Append
+                    (Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Out-String) | Out-File $versions -Append
+                    $assets = Get-ChildItem -Path src -Recurse -Filter project.assets.json | Select-Object -First 1
+                    if ($null -ne $assets) {
+                        $libraries = (Get-Content $assets.FullName -Raw | ConvertFrom-Json).libraries.PSObject.Properties.Name
+                        $libraries | Where-Object { $_ -like 'Microsoft.Maui.Controls/*' -or $_ -like 'Microsoft.WindowsAppSDK/*' } | Out-File $versions -Append
+                    }
+
+            -   name: Run scenarios
+                shell: powershell
+                run: .\eng\run-job.ps1 -Job ${{ matrix.job }}
+
+            -   name: Assert results and write the job summary
+                if: '!cancelled()'
+                shell: powershell
+                run: .\eng\assert-results.ps1 -Job ${{ matrix.job }}
+
+            -   name: Upload results
+                if: always()
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+                with:
+                    name: results-${{ matrix.job }}
+                    path: results/
+                    if-no-files-found: error
