@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml.Controls;
@@ -9,6 +10,14 @@ namespace MauiSearchBarRepro;
 static class Scenario
 {
 	public const string Bug = "maui-bug";
+	public const string ReleaseAtTimerStart = "maui-release-at-timer-start";
+	public const string WindowDelay = "maui-window-delay";
+	public const string WindowAwaitTextChanged = "maui-window-await-textchanged";
+	public const string WindowFixKeepAlive = "maui-window-fix-keepalive";
+	public const string WindowTemplateCount = "maui-window-template-count";
+	public const string WindowKeptOpen = "maui-window-kept-open";
+	public const string ReleaseSweep = "maui-release-sweep";
+	public const string PagePopSweep = "maui-page-pop-sweep";
 	public const string TextAtConstruction = "maui-text-at-construction";
 	public const string PagePop = "maui-page-pop";
 	public const string AwaitTextChanged = "maui-await-textchanged";
@@ -35,6 +44,12 @@ static class ScenarioRunner
 
 			for (var round = 1; round <= harness.Rounds; round++)
 			{
+				if (WindowPerRoundHost.IsWindowScenario(harness.Scenario))
+				{
+					await RunWindowRoundAsync(page, harness, round);
+					continue;
+				}
+
 				var outcome = await RunRoundAsync(page, harness, round);
 				harness.RecordTimerStartToRelease(outcome.TimerStart, outcome.ReleasedAt);
 				harness.Log($"round {round} released +{Harness.Milliseconds(outcome.TimerStart, outcome.ReleasedAt)} ms");
@@ -80,12 +95,41 @@ static class ScenarioRunner
 		}
 	}
 
+	// Milliseconds in the window scenarios are measured from the platform view's Loaded event, not from the timer start.
+	static async Task RunWindowRoundAsync(HarnessPage page, Harness harness, int round)
+	{
+		var outcome = await WindowPerRoundHost.RunRoundAsync(page, harness, round);
+		harness.RecordTimerStartToRelease(outcome.LoadedAt, outcome.ReleasedAt);
+		harness.Log($"round {round} released +{Harness.Milliseconds(outcome.LoadedAt, outcome.ReleasedAt)} ms");
+		harness.TrackPlatformView(outcome.PlatformView);
+		if (outcome.DidSeeTextChanged)
+		{
+			harness.TextChangedSeenBeforeRelease++;
+		}
+
+		await WindowPerRoundHost.WaitUntilCollectedAsync(outcome.SearchBar);
+		var gcEnd = Stopwatch.GetTimestamp();
+		harness.RecordTimerStartToGcEnd(outcome.LoadedAt, gcEnd);
+		var didCollectPlatformView = !outcome.PlatformView.IsAlive;
+		if (didCollectPlatformView)
+		{
+			harness.CollectedInRound++;
+		}
+
+		harness.Log($"round {round} collected={didCollectPlatformView} +{Harness.Milliseconds(outcome.LoadedAt, gcEnd)} ms");
+
+		await Task.Delay(500);
+		harness.RoundsCompleted++;
+		harness.Log($"round {round} survived-window");
+	}
+
 	// NoInlining and returning only weak references keep every strong reference to the control inside this method's state machine.
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	static async Task<RoundOutcome> RunRoundAsync(HarnessPage page, Harness harness, int round)
 	{
 		var scenario = harness.Scenario;
-		var isPagePop = scenario is Scenario.PagePop;
+		var isPagePop = scenario is Scenario.PagePop or Scenario.PagePopSweep;
+		var isSweep = scenario is Scenario.ReleaseSweep or Scenario.PagePopSweep;
 		var searchBar = new SearchBar { Text = scenario is Scenario.TextAtConstruction ? SampleText : null };
 		var hostPage = isPagePop ? new ContentPage { Content = new VerticalStackLayout { Children = { searchBar } } } : null;
 
@@ -145,6 +189,13 @@ static class ScenarioRunner
 			else if (scenario is Scenario.Delay or Scenario.TemplateCount)
 			{
 				await Task.Delay(pastTimerInterval);
+			}
+			else if (isSweep)
+			{
+				// Steps the release through 110-170 ms after the timer start, around the 150 ms tick.
+				var sweepMilliseconds = 110 + ((round - 1) % 16) * 4;
+				harness.Log($"round {round} sweep={sweepMilliseconds.ToString(CultureInfo.InvariantCulture)}");
+				await Task.Delay(sweepMilliseconds);
 			}
 
 			platformView.TextChanged -= onPlatformTextChanged;

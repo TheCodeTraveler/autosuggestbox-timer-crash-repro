@@ -25,7 +25,7 @@ static class MauiReplay
 		QueryIcon = new SymbolIcon(Symbol.Find),
 	};
 
-	public static IReadOnlyList<Step> BeforeTreeSteps { get; } =
+	public static Step[] BeforeTreeSteps { get; } =
 	[
 		new("connect-subscribe-events", SubscribeEvents),
 		new("map-background", asb => { RemoveKeys(asb, backgroundKeys); RefreshThemeResources(asb); }),
@@ -39,7 +39,7 @@ static class MauiReplay
 		new("map-text", asb => asb.Text = string.Empty),
 	];
 
-	public static IReadOnlyList<Step> OnLoadedSteps { get; } =
+	public static Step[] OnLoadedSteps { get; } =
 	[
 		new("onloaded-text-color", MapTextColor),
 		new("onloaded-placeholder-color", asb => { RemoveKeys(asb, placeholderForegroundKeys); RefreshThemeResources(asb); }),

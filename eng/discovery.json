@@ -1,0 +1,163 @@
+{
+  "jobs": {
+    "maui-11.0.20": {
+      "app": "MauiSearchBarRepro",
+      "project": "src/MauiSearchBarRepro/MauiSearchBarRepro.csproj",
+      "buildArguments": "-p:ReproMauiVersion=11.0.20 -p:RestoreAdditionalProjectSources=https://pkgs.dev.azure.com/dnceng/public/_packaging/darc-pub-dotnet-dotnet-81e781b0/nuget/v3/index.json",
+      "scenarios": [
+        {
+          "name": "maui-window-kept-open",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50,
+          "maxReleaseMs": 300
+        },
+        {
+          "name": "maui-window-template-count",
+          "expect": "observe",
+          "repeats": 1,
+          "rounds": 10,
+          "maxReleaseMs": 300
+        },
+        {
+          "name": "maui-release-sweep",
+          "expect": "observe",
+          "repeats": 2,
+          "rounds": 64,
+          "maxReleaseMs": 200
+        },
+        {
+          "name": "maui-page-pop-sweep",
+          "expect": "observe",
+          "repeats": 2,
+          "rounds": 64,
+          "maxReleaseMs": 200
+        }
+      ]
+    },
+    "winui-2.5.1": {
+      "app": "WinUIAutoSuggestBoxRepro",
+      "project": "src/WinUIAutoSuggestBoxRepro/WinUIAutoSuggestBoxRepro.csproj",
+      "buildArguments": "-p:ReproWindowsAppSdkVersion=2.5.1",
+      "scenarios": [
+        {
+          "name": "winui-window",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50,
+          "maxReleaseMs": 300
+        },
+        {
+          "name": "winui-window-maui-replay",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50,
+          "maxReleaseMs": 300
+        },
+        {
+          "name": "winui-window-await-textchanged",
+          "expect": "observe",
+          "repeats": 2,
+          "rounds": 50,
+          "requireTextChangedSeen": true,
+          "maxReleaseMs": 300
+        },
+        {
+          "name": "winui-window-keepalive",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50,
+          "maxReleaseMs": 300
+        },
+        {
+          "name": "winui-window-template-count",
+          "expect": "observe",
+          "repeats": 1,
+          "rounds": 10,
+          "maxReleaseMs": 300
+        },
+        {
+          "name": "winui-release-sweep",
+          "expect": "observe",
+          "repeats": 2,
+          "rounds": 64,
+          "maxReleaseMs": 200
+        },
+        {
+          "name": "winui-template-count",
+          "expect": "observe",
+          "repeats": 1,
+          "rounds": 10
+        },
+        {
+          "name": "winui-maui-replay-template-count",
+          "expect": "observe",
+          "repeats": 1,
+          "rounds": 10
+        }
+      ]
+    },
+    "winui-2.7.0": {
+      "app": "WinUIAutoSuggestBoxRepro",
+      "project": "src/WinUIAutoSuggestBoxRepro/WinUIAutoSuggestBoxRepro.csproj",
+      "buildArguments": "-p:ReproWindowsAppSdkVersion=2.7.0",
+      "scenarios": [
+        {
+          "name": "winui-window",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50,
+          "maxReleaseMs": 300
+        },
+        {
+          "name": "winui-window-maui-replay",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50,
+          "maxReleaseMs": 300
+        },
+        {
+          "name": "winui-window-await-textchanged",
+          "expect": "observe",
+          "repeats": 2,
+          "rounds": 50,
+          "requireTextChangedSeen": true,
+          "maxReleaseMs": 300
+        },
+        {
+          "name": "winui-window-keepalive",
+          "expect": "observe",
+          "repeats": 3,
+          "rounds": 50,
+          "maxReleaseMs": 300
+        },
+        {
+          "name": "winui-window-template-count",
+          "expect": "observe",
+          "repeats": 1,
+          "rounds": 10,
+          "maxReleaseMs": 300
+        },
+        {
+          "name": "winui-release-sweep",
+          "expect": "observe",
+          "repeats": 2,
+          "rounds": 64,
+          "maxReleaseMs": 200
+        },
+        {
+          "name": "winui-template-count",
+          "expect": "observe",
+          "repeats": 1,
+          "rounds": 10
+        },
+        {
+          "name": "winui-maui-replay-template-count",
+          "expect": "observe",
+          "repeats": 1,
+          "rounds": 10
+        }
+      ]
+    }
+  }
+}

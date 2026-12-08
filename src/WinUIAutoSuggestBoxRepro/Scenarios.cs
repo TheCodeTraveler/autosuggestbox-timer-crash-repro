@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
@@ -11,7 +12,13 @@ namespace WinUIAutoSuggestBoxRepro;
 static class Scenario
 {
 	public const string TextAtConstruction = "winui-text-at-construction";
-	public const string Bug = "winui-bug";
+	public const string ReleaseAtTimerStart = "winui-release-at-timer-start";
+	public const string Window = "winui-window";
+	public const string WindowMauiReplay = "winui-window-maui-replay";
+	public const string WindowAwaitTextChanged = "winui-window-await-textchanged";
+	public const string WindowKeepAlive = "winui-window-keepalive";
+	public const string WindowTemplateCount = "winui-window-template-count";
+	public const string ReleaseSweep = "winui-release-sweep";
 	public const string MauiReplay = "winui-maui-replay";
 	public const string ThemeRefresh = "winui-theme-refresh";
 	public const string EventSubscriptions = "winui-event-subscriptions";
@@ -43,6 +50,12 @@ static class ScenarioRunner
 
 			for (var round = 1; round <= harness.Rounds; round++)
 			{
+				if (WindowPerRoundHost.IsWindowScenario(harness.Scenario))
+				{
+					await RunWindowRoundAsync(harness, round);
+					continue;
+				}
+
 				var outcome = await RunRoundAsync(host, harness, round);
 				harness.RecordTimerStartToRelease(outcome.TimerStart, outcome.ReleasedAt);
 				harness.Log($"round {round} released +{Harness.Milliseconds(outcome.TimerStart, outcome.ReleasedAt)} ms");
@@ -85,6 +98,34 @@ static class ScenarioRunner
 			harness.Fail(exception);
 			Environment.Exit(3);
 		}
+	}
+
+	// Milliseconds in the window scenarios are measured from the platform view's Loaded event, not from the timer start.
+	static async Task RunWindowRoundAsync(Harness harness, int round)
+	{
+		var outcome = await WindowPerRoundHost.RunRoundAsync(harness, round);
+		harness.RecordTimerStartToRelease(outcome.LoadedAt, outcome.ReleasedAt);
+		harness.Log($"round {round} released +{Harness.Milliseconds(outcome.LoadedAt, outcome.ReleasedAt)} ms");
+		harness.TrackPlatformView(outcome.PlatformView);
+		if (outcome.DidSeeTextChanged)
+		{
+			harness.TextChangedSeenBeforeRelease++;
+		}
+
+		await WindowPerRoundHost.WaitUntilCollectedAsync(outcome.PlatformView);
+		var gcEnd = Stopwatch.GetTimestamp();
+		harness.RecordTimerStartToGcEnd(outcome.LoadedAt, gcEnd);
+		var didCollect = !outcome.PlatformView.IsAlive;
+		if (didCollect)
+		{
+			harness.CollectedInRound++;
+		}
+
+		harness.Log($"round {round} collected={didCollect} +{Harness.Milliseconds(outcome.LoadedAt, gcEnd)} ms");
+
+		await Task.Delay(500);
+		harness.RoundsCompleted++;
+		harness.Log($"round {round} survived-window");
 	}
 
 	// NoInlining and returning only weak references keep every strong reference to the control inside this method's state machine.
@@ -178,6 +219,13 @@ static class ScenarioRunner
 			{
 				await Task.Delay(pastTimerInterval);
 				harness.RecordTemplateCount(round, "after-text-and-delay", tracker);
+			}
+			else if (scenario is Scenario.ReleaseSweep)
+			{
+				// Steps the release through 110-170 ms after the timer start, around the 150 ms tick.
+				var sweepMilliseconds = 110 + ((round - 1) % 16) * 4;
+				harness.Log($"round {round} sweep={sweepMilliseconds.ToString(CultureInfo.InvariantCulture)}");
+				await Task.Delay(sweepMilliseconds);
 			}
 
 			platformView.TextChanged -= onPlatformTextChanged;

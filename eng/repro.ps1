@@ -19,10 +19,10 @@ if ($Stage -in 'All', 'Build') {
 }
 
 if ($Stage -in 'All', 'Run') {
-    & (Join-Path $PSScriptRoot 'run-job.ps1') -Job $Job
+    & (Join-Path $PSScriptRoot 'run-job.ps1') -Job $Job -ExpectedFile $ExpectedFile
 }
 
 if ($Stage -in 'All', 'Assert') {
-    & (Join-Path $PSScriptRoot 'assert-results.ps1') -Job $Job
+    & (Join-Path $PSScriptRoot 'assert-results.ps1') -Job $Job -ExpectedFile $ExpectedFile
     exit $LASTEXITCODE
 }

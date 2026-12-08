@@ -1,0 +1,75 @@
+name: Discovery
+
+on:
+    push:
+    workflow_dispatch:
+
+jobs:
+    discovery:
+        name: ${{ matrix.name }}
+        runs-on: windows-2025
+        timeout-minutes: 60
+        permissions:
+            contents: read
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    -   name: maui 11.0.20 (WinAppSDK 2.5.1)
+                        job: maui-11.0.20
+                        needsMauiWorkload: true
+                    -   name: winui (WinAppSDK 2.5.1)
+                        job: winui-2.5.1
+                        needsMauiWorkload: false
+                    -   name: winui (WinAppSDK 2.7.0)
+                        job: winui-2.7.0
+                        needsMauiWorkload: false
+        steps:
+            -   name: Checkout code
+                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+            -   name: Setup .NET SDK from global.json
+                uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+                with:
+                    global-json-file: global.json
+
+            -   name: Install .NET MAUI workload
+                if: matrix.needsMauiWorkload
+                run: dotnet workload install maui-windows --version 11.0.100.1
+
+            -   name: Build the app
+                shell: powershell
+                run: .\eng\repro.ps1 -Job ${{ matrix.job }} -ExpectedFile eng/discovery.json -Stage Build
+
+            -   name: Record versions
+                if: '!cancelled()'
+                shell: powershell
+                run: |
+                    New-Item -ItemType Directory -Force -Path results/${{ matrix.job }} | Out-Null
+                    $versions = "results/${{ matrix.job }}/versions.txt"
+                    dotnet --info | Out-File $versions -Encoding utf8
+                    dotnet workload list | Out-File $versions -Append -Encoding utf8
+                    "ImageOS=$env:ImageOS ImageVersion=$env:ImageVersion" | Out-File $versions -Append -Encoding utf8
+                    (Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Out-String) | Out-File $versions -Append -Encoding utf8
+                    $assets = Get-ChildItem -Path src -Recurse -Filter project.assets.json | Select-Object -First 1
+                    if ($null -ne $assets) {
+                        $libraries = (Get-Content $assets.FullName -Raw | ConvertFrom-Json).libraries.PSObject.Properties.Name
+                        $libraries | Where-Object { $_ -like 'Microsoft.Maui.Controls/*' -or $_ -like 'Microsoft.WindowsAppSDK/*' -or $_ -like 'Microsoft.WindowsAppSDK.WinUI/*' -or $_ -like 'Microsoft.Extensions.Logging/*' } | Out-File $versions -Append -Encoding utf8
+                    }
+
+            -   name: Run scenarios
+                shell: powershell
+                run: .\eng\repro.ps1 -Job ${{ matrix.job }} -ExpectedFile eng/discovery.json -Stage Run
+
+            -   name: Assert results and write the job summary
+                if: '!cancelled()'
+                shell: powershell
+                run: .\eng\repro.ps1 -Job ${{ matrix.job }} -ExpectedFile eng/discovery.json -Stage Assert
+
+            -   name: Upload results
+                if: always()
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+                with:
+                    name: discovery-${{ matrix.job }}
+                    path: results/
+                    if-no-files-found: error

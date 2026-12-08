@@ -12,9 +12,11 @@ public static class MauiProgram
 		switch (Harness.ReadArgument("--scenario", string.Empty))
 		{
 			case Scenario.FixKeepAlive:
+			case Scenario.WindowFixKeepAlive:
 				builder.ConfigureMauiHandlers(handlers => handlers.AddHandler<SearchBar, KeepAliveSearchBarHandler>());
 				break;
 			case Scenario.TemplateCount:
+			case Scenario.WindowTemplateCount:
 				builder.ConfigureMauiHandlers(handlers => handlers.AddHandler<SearchBar, TemplateTrackingSearchBarHandler>());
 				break;
 		}
