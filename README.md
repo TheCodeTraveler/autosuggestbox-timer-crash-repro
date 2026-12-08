@@ -9,6 +9,7 @@ A .NET MAUI `SearchBar` on Windows crashed the **CommunityToolkit.Maui device te
 `DirectUI::AutoSuggestBox::OnTextChangedEventTimerTick` reads a null member on the UI thread.
 That crash is proven only in the toolkit's CI harness. Hand-off issue: https://github.com/CommunityToolkit/Maui/issues/3520.
 Found while fixing [CommunityToolkit/Maui#3516](https://github.com/CommunityToolkit/Maui/pull/3516).
+Prior art: [microsoft/microsoft-ui-reactor#1302](https://github.com/microsoft/microsoft-ui-reactor/pull/1302) hit the same timer tick (as a 0xC000027B fail-fast) and has a deterministic GC recipe that this repro has not tried yet.
 
 The cause is **unknown**. The leading suspect is a `SearchBar` released right around WinUI's 150 ms text-changed timer, but this repro has not shown that this is enough.
 
@@ -21,7 +22,7 @@ Hosting tries to follow the toolkit's: a new `Window` per round, closed, then th
 
 - **Round 2**, run 47978133782: 2,700 early-release rounds, 0 crashes. The control was released 0.4-29 ms after its timer started. Plain WinUI clean too.
 - **Round 3**, gating run 47981711306 and discovery run 47981711314: window-per-round hosting. `maui-bug` 0 of 600 rounds on MAUI 11.0.10, 11.0.20, 11.0.30-ci.inflight.26601.19 and 11.0.20 on Windows App SDK 2.7.0. Release sweeps 110-184 ms after the timer start, a page-pop sweep, a kept-open window and every plain-WinUI scenario: 0 crashes.
-- The template is applied once (one root, one template change at every checkpoint), so the "handler attached twice" path has no support.
+- The template is applied once (one root, one template change at every checkpoint), so the "handler attached twice" path has no support in this hosting (it never arranges the control off-tree).
 - Same `Microsoft.UI.Xaml.dll` builds as the crashing toolkit runs: 3.2.3.x (Windows App SDK 2.5.1) and 3.3.0.0 (2.7.0).
 
 So an early release alone does not crash, and neither does a plain `AutoSuggestBox` in this hosting. The toolkit harness crashes where this repro does not.
@@ -30,6 +31,7 @@ So an early release alone does not crash, and neither does a plain `AutoSuggestB
 
 In the toolkit's device tests a `SearchBar` without any toolkit code crashed 4 of 4 Windows jobs ([CTM run 47946814182](https://github.com/TheCodeTraveler/CTM/actions/runs/47946814182)). Differences this repro does not replay, most likely first:
 
+1. The GC recipe from microsoft/microsoft-ui-reactor#1302: box out of the tree, references dropped, GC / UI tick / GC / UI tick / GC before the timer tick, with a managed `TextChanged` handler. CTM's `WaitForGCAsync` loops similarly; the repro collects once.
 1. `view.ToHandler(MauiContext)` + `InitializeViewHandler`, which arranges the **parentless** control (`view.Arrange(new Rect(0, 0, 200, -1))`, then `PlatformArrange(view.Frame)`) before it enters the window. WinUI may apply the template off-tree there.
 1. Rounds driven from the test runner thread with dispatch to the UI thread (the repro runs everything on the UI thread).
 1. Back-to-back rounds with one 500 ms wait at the end (the repro waits after every round).
@@ -82,7 +84,7 @@ Scenarios (a window scenario logs times since the control's `Loaded`; the others
 | `maui-window-fix-keepalive` | A `SearchBarHandler` subclass keeps the platform view alive for 300 ms | Fix from user code |
 | `maui-release-at-timer-start` | Round 2's trigger: release in a long-lived page the moment the timer starts | Negative result |
 | `maui-window-kept-open`, `maui-window-template-count` | One `Window` that is never closed; template re-application counts | Bisection |
-| `maui-release-sweep`, `maui-page-pop-sweep` | Release 110-170 ms after the timer start in a long-lived page | Is teardown at the tick enough? |
+| `maui-release-sweep`, `maui-page-pop-sweep` | Release aimed at 110-170 ms after the timer start (measured 113-182 ms; page pop 118-199 ms) in a long-lived page | Is teardown at the tick enough? |
 | `winui-window*`, `winui-release-sweep` | The same timelines on a plain `AutoSuggestBox`, optionally with an approximate replay of MAUI's platform calls | Is it WinUI alone? |
 | other `winui-*` | Round-2 triggers on a plain `AutoSuggestBox` | Negative results |
 
