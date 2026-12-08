@@ -1,20 +1,41 @@
 # AutoSuggestBox timer crash repro
 
-A .NET MAUI `SearchBar` on Windows can crash the app with an access violation (`0xC0000005`) in `Microsoft.UI.Xaml.dll`.
-It is shown when a `SearchBar` is hosted in its own `Window` that is then closed, and the `SearchBar` is disconnected and collected about 130-180 ms after WinUI's 150 ms `AutoSuggestBox` text-changed timer started (`maui-bug`).
-The cause is **unconfirmed**: the leading suspect is a teardown that overlaps the timer tick.
+> **Work in progress: this repro does NOT reproduce the crash yet.**
+> Do not treat any job here as proof of a bug. The `maui-bug` scenario has never crashed (0 of 600 rounds).
 
-Status: **round 3, results pending.** The gating workflow (`repro.yml`) holds expectations that earlier runs observed; the discovery workflow (`discovery.yml`) holds open questions and is red by design. This README is rewritten from the CI results.
+## The problem being chased
 
-Upstream issue: _link added once filed_. Found while fixing [CommunityToolkit/Maui#3516](https://github.com/CommunityToolkit/Maui/pull/3516).
-Gating CI run: _link added once the run is green_.
+A .NET MAUI `SearchBar` on Windows crashed the **CommunityToolkit.Maui device tests** with an access violation (`0xC0000005`) in `Microsoft.UI.Xaml.dll`:
+`DirectUI::AutoSuggestBox::OnTextChangedEventTimerTick` reads a null member on the UI thread.
+That crash is proven only in the toolkit's CI harness. Hand-off issue: https://github.com/CommunityToolkit/Maui/issues/3520.
+Found while fixing [CommunityToolkit/Maui#3516](https://github.com/CommunityToolkit/Maui/pull/3516).
 
-## What does not crash
+The cause is **unknown**. The leading suspect is a `SearchBar` released right around WinUI's 150 ms text-changed timer, but this repro has not shown that this is enough.
 
-Run 47978133782 (round 2) released the control 2-38 ms after its timer started, 2,100 rounds in all, with 0 crashes, on `Microsoft.UI.Xaml.dll` 3.2.3.2609 (Windows App SDK 2.5.1) and 3.3.0.0 (2.7.0).
-So an early release alone does not crash, and neither does a plain `AutoSuggestBox` hosted that way.
-The scenarios that crashed in the toolkit's device tests open a new `Window` per round and tear it down on a slower timeline; `maui-bug` replays that timeline, and `winui-window*` runs it without MAUI.
-`maui-release-at-timer-start` keeps the round-2 trigger as a documented negative result.
+## What this repo tries
+
+A MAUI app and a plain WinUI 3 app (no MAUI) host an `AutoSuggestBox` / `SearchBar`, release it at different moments around the timer, force a GC, and watch for a crash.
+Hosting tries to follow the toolkit's: a new `Window` per round, closed, then the handler disconnected and collected.
+
+## Results so far: no crash
+
+- **Round 2**, run 47978133782: 2,700 early-release rounds, 0 crashes. The control was released 0.4-29 ms after its timer started. Plain WinUI clean too.
+- **Round 3**, gating run 47981711306 and discovery run 47981711314: window-per-round hosting. `maui-bug` 0 of 600 rounds on MAUI 11.0.10, 11.0.20, 11.0.30-ci.inflight.26601.19 and 11.0.20 on Windows App SDK 2.7.0. Release sweeps 110-184 ms after the timer start, a page-pop sweep, a kept-open window and every plain-WinUI scenario: 0 crashes.
+- The template is applied once (one root, one template change at every checkpoint), so the "handler attached twice" path has no support.
+- Same `Microsoft.UI.Xaml.dll` builds as the crashing toolkit runs: 3.2.3.x (Windows App SDK 2.5.1) and 3.3.0.0 (2.7.0).
+
+So an early release alone does not crash, and neither does a plain `AutoSuggestBox` in this hosting. The toolkit harness crashes where this repro does not.
+
+## What remains: toolkit steps not replayed yet
+
+In the toolkit's device tests a `SearchBar` without any toolkit code crashed 4 of 4 Windows jobs ([CTM run 47946814182](https://github.com/TheCodeTraveler/CTM/actions/runs/47946814182)). Differences this repro does not replay, most likely first:
+
+1. `view.ToHandler(MauiContext)` + `InitializeViewHandler`, which arranges the **parentless** control (`view.Arrange(new Rect(0, 0, 200, -1))`, then `PlatformArrange(view.Frame)`) before it enters the window. WinUI may apply the template off-tree there.
+1. Rounds driven from the test runner thread with dispatch to the UI thread (the repro runs everything on the UI thread).
+1. Back-to-back rounds with one 500 ms wait at the end (the repro waits after every round).
+1. The toolkit's `WaitForGCAsync` (collect on a new thread, return as soon as the references are dead; the repro adds a 50 ms delay).
+
+Next step: add these to `maui-bug` (and an off-tree-arrange scenario on plain WinUI), one Windows job at a time, until the bug job crashes. Only then file upstream.
 
 ## Run it
 
@@ -38,10 +59,10 @@ MAUI 11.0.20 and 11.0.30 packages require `Microsoft.Extensions.*` 11.0.1, which
 
 Runner image `windows-2025-vs2026` 20261129.326.1, .NET SDK 11.0.100, MAUI workload set 11.0.100.1 (pinned in both workflows), Windows App SDK 2.5.1 (WinUI component 2.3.9) and 2.7.0. The MAUI package versions and their build commits are in the job table and in each job's `versions.txt` artifact.
 
-## What each CI job proves
+## What each CI job does
 
-`repro.yml` (gating) builds one app per job against exact versions and is green only when every scenario matches `eng/expected.json`.
-`discovery.yml` runs the open questions from `eng/discovery.json`. Every entry is `observe`, so it stays red by design and is never linked as proof.
+`repro.yml` (gating) builds one app per job against exact versions and is meant to be green only when every scenario matches `eng/expected.json`. **Today the four MAUI jobs are red** because `maui-bug` does not crash.
+`discovery.yml` runs the open questions from `eng/discovery.json`. Every entry is `observe`, so it stays red by design and is never proof.
 
 | Job | App | Versions |
 |---|---|---|
@@ -56,7 +77,7 @@ Scenarios (a window scenario logs times since the control's `Loaded`; the others
 
 | Scenario | What it does | Role |
 |---|---|---|
-| `maui-bug` | A parentless `SearchBar` (`Text` set) in a new `Window` per round; 50 ms after `Loaded`, close the `Window`, then disconnect the handler and collect | The bug |
+| `maui-bug` | A parentless `SearchBar` (`Text` set) in a new `Window` per round; 50 ms after `Loaded`, close the `Window`, then disconnect the handler and collect | The intended bug trigger. **Does not crash.** |
 | `maui-window-delay`, `maui-window-await-textchanged` | The same, after waiting 450 ms or for `TextChanged` | Control: no crash |
 | `maui-window-fix-keepalive` | A `SearchBarHandler` subclass keeps the platform view alive for 300 ms | Fix from user code |
 | `maui-release-at-timer-start` | Round 2's trigger: release in a long-lived page the moment the timer starts | Negative result |
@@ -65,11 +86,12 @@ Scenarios (a window scenario logs times since the control's `Loaded`; the others
 | `winui-window*`, `winui-release-sweep` | The same timelines on a plain `AutoSuggestBox`, optionally with an approximate replay of MAUI's platform calls | Is it WinUI alone? |
 | other `winui-*` | Round-2 triggers on a plain `AutoSuggestBox` | Negative results |
 
-Vacuity guards: a crash expectation fails unless some round released no later than the scenario's `maxReleaseMs` (default 120 ms) after its start point. A clean expectation fails unless at least 90% of the controls were collected.
+Vacuity guards (known weak spots): a crash expectation fails unless some round released no later than the scenario's `maxReleaseMs` after its start point. For window scenarios that limit is measured from `Loaded`, so it is weak. A clean expectation fails unless at least 90% of the controls were collected.
+Note: the "crash" and "fix" rows prove nothing while `maui-bug` does not crash, because the controls and fix are clean in a hosting that never crashes.
 
 ## Root cause and fix
 
-Unconfirmed; see the upstream issue once it exists. The README is rewritten after round 3 with results and links.
+Unknown. See https://github.com/CommunityToolkit/Maui/issues/3520 for the crash dump analysis and the WinUI source notes.
 
 ## License
 
