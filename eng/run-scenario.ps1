@@ -29,18 +29,35 @@ try {
 $start = Get-Date
 $arguments = @('--scenario', $Scenario, '--rounds', $Rounds, '--results', "`"$ResultsDirectory`"")
 $process = Start-Process -FilePath $Exe -ArgumentList $arguments -WorkingDirectory (Split-Path $Exe) -PassThru
+# Reading Handle keeps the process handle so ExitCode stays readable after exit.
+$null = $process.Handle
 $didExit = $process.WaitForExit($TimeoutSeconds * 1000)
 if (-not $didExit) {
     $process.Kill()
     $process.WaitForExit()
 }
 $exitCode = $process.ExitCode
-Start-Sleep -Seconds 2
+$exitCodeHex = '0x{0:X8}' -f ($exitCode -band 0xFFFFFFFF)
+
+function Get-CrashEvent {
+    Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error'; Id = 1000; StartTime = $start } -ErrorAction SilentlyContinue |
+        Where-Object { $_.Message -like "*$exeName*" } | Select-Object -First 1
+}
+
+# Windows writes the crash event a little after the process exits, so poll for it after an access violation.
+$crashEvent = $null
+if ($exitCodeHex -eq '0xC0000005') {
+    for ($attempt = 0; $attempt -lt 20 -and $null -eq $crashEvent; $attempt++) {
+        $crashEvent = Get-CrashEvent
+        if ($null -eq $crashEvent) { Start-Sleep -Seconds 1 }
+    }
+}
+else {
+    Start-Sleep -Seconds 2
+    $crashEvent = Get-CrashEvent
+}
 
 $faultingModule = $null; $faultingModuleVersion = $null; $exceptionCode = $null; $faultOffset = $null
-$events = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error'; Id = 1000; StartTime = $start } -ErrorAction SilentlyContinue |
-    Where-Object { $_.Message -like "*$exeName*" }
-$crashEvent = $events | Select-Object -First 1
 if ($null -ne $crashEvent) {
     $message = $crashEvent.Message
     if ($message -match 'Faulting module name:\s*([^,\r\n]+),\s*version:\s*([^,\r\n]+)') { $faultingModule = $Matches[1].Trim(); $faultingModuleVersion = $Matches[2].Trim() }
@@ -51,21 +68,37 @@ if ($null -ne $crashEvent) {
 $progressPath = Join-Path $ResultsDirectory 'progress.log'
 $lastProgressLine = if (Test-Path $progressPath) { (Get-Content $progressPath | Select-Object -Last 1) } else { $null }
 
-# Informational only: symbols for a self-contained Microsoft.UI.Xaml.dll may be unavailable.
+# Informational only: symbols for a self-contained Microsoft.UI.Xaml.dll may be unavailable, so a debugger problem never fails the run.
 $topFrames = $null
 $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
 $dump = Get-ChildItem $dumpDirectory -Filter '*.dmp' -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($null -ne $dump -and (Test-Path $cdb)) {
-    $env:_NT_SYMBOL_PATH = 'srv*C:\symbols*https://msdl.microsoft.com/download/symbols'
-    $topFrames = (& $cdb -z $dump.FullName -c '.ecxr; kb 8; q' 2>&1 | Out-String)
-    Set-Content -Path (Join-Path $ResultsDirectory 'cdb.txt') -Value $topFrames
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $env:_NT_SYMBOL_PATH = 'srv*C:\symbols*https://msdl.microsoft.com/download/symbols'
+        $cdbOutput = Join-Path $ResultsDirectory 'cdb.txt'
+        $cdbProcess = Start-Process -FilePath $cdb -ArgumentList @('-z', "`"$($dump.FullName)`"", '-c', '".ecxr; kb 8; q"') -RedirectStandardOutput $cdbOutput -NoNewWindow -PassThru
+        $null = $cdbProcess.Handle
+        if (-not $cdbProcess.WaitForExit(120000)) {
+            $cdbProcess.Kill()
+            Write-Output '::warning::cdb did not finish within 120 s and was stopped.'
+        }
+        $topFrames = Get-Content $cdbOutput -Raw -ErrorAction SilentlyContinue
+    }
+    catch {
+        Write-Output "::warning::cdb failed: $($_.Exception.Message)"
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+    }
 }
 
 $processInfo = [ordered]@{
     scenario               = $Scenario
     timedOut               = (-not $didExit)
     exitCode               = $exitCode
-    exitCodeHex            = ('0x{0:X8}' -f ($exitCode -band 0xFFFFFFFF))
+    exitCodeHex            = $exitCodeHex
     faultingModule         = $faultingModule
     faultingModuleVersion  = $faultingModuleVersion
     exceptionCode          = $exceptionCode

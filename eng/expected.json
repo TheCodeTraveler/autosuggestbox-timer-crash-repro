@@ -2,6 +2,8 @@
   "jobs": {
     "maui-11.0.10": {
       "app": "MauiSearchBarRepro",
+      "project": "src/MauiSearchBarRepro/MauiSearchBarRepro.csproj",
+      "buildArguments": "-p:ReproMauiVersion=11.0.10",
       "scenarios": [
         {
           "name": "maui-bug",
@@ -50,6 +52,8 @@
     },
     "maui-11.0.20": {
       "app": "MauiSearchBarRepro",
+      "project": "src/MauiSearchBarRepro/MauiSearchBarRepro.csproj",
+      "buildArguments": "-p:ReproMauiVersion=11.0.20 -p:RestoreAdditionalProjectSources=https://pkgs.dev.azure.com/dnceng/public/_packaging/darc-pub-dotnet-dotnet-81e781b0/nuget/v3/index.json",
       "scenarios": [
         {
           "name": "maui-bug",
@@ -98,6 +102,8 @@
     },
     "maui-11.0.30-inflight": {
       "app": "MauiSearchBarRepro",
+      "project": "src/MauiSearchBarRepro/MauiSearchBarRepro.csproj",
+      "buildArguments": "-p:ReproMauiVersion=11.0.30-ci.inflight.26601.19 -p:RestoreAdditionalProjectSources=https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet11/nuget/v3/index.json%3Bhttps://pkgs.dev.azure.com/dnceng/public/_packaging/darc-pub-dotnet-dotnet-81e781b0/nuget/v3/index.json",
       "scenarios": [
         {
           "name": "maui-bug",
@@ -116,6 +122,8 @@
     },
     "maui-11.0.20-winappsdk-2.7.0": {
       "app": "MauiSearchBarRepro",
+      "project": "src/MauiSearchBarRepro/MauiSearchBarRepro.csproj",
+      "buildArguments": "-p:ReproMauiVersion=11.0.20 -p:ReproWindowsAppSdkVersion=2.7.0 -p:RestoreAdditionalProjectSources=https://pkgs.dev.azure.com/dnceng/public/_packaging/darc-pub-dotnet-dotnet-81e781b0/nuget/v3/index.json",
       "scenarios": [
         {
           "name": "maui-bug",
@@ -134,6 +142,8 @@
     },
     "winui-2.5.1": {
       "app": "WinUIAutoSuggestBoxRepro",
+      "project": "src/WinUIAutoSuggestBoxRepro/WinUIAutoSuggestBoxRepro.csproj",
+      "buildArguments": "-p:ReproWindowsAppSdkVersion=2.5.1",
       "scenarios": [
         {
           "name": "winui-text-at-construction",
@@ -194,6 +204,8 @@
     },
     "winui-2.7.0": {
       "app": "WinUIAutoSuggestBoxRepro",
+      "project": "src/WinUIAutoSuggestBoxRepro/WinUIAutoSuggestBoxRepro.csproj",
+      "buildArguments": "-p:ReproWindowsAppSdkVersion=2.7.0",
       "scenarios": [
         {
           "name": "winui-text-at-construction",

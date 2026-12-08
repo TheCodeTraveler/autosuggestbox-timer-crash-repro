@@ -15,7 +15,7 @@ public static class MauiProgram
 				builder.ConfigureMauiHandlers(handlers => handlers.AddHandler<SearchBar, KeepAliveSearchBarHandler>());
 				break;
 			case Scenario.TemplateCount:
-				builder.ConfigureMauiHandlers(handlers => handlers.AddHandler<SearchBar, CountingSearchBarHandler>());
+				builder.ConfigureMauiHandlers(handlers => handlers.AddHandler<SearchBar, TemplateTrackingSearchBarHandler>());
 				break;
 		}
 

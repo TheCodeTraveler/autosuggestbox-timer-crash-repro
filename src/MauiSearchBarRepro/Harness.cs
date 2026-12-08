@@ -13,7 +13,7 @@ sealed class Harness
 	readonly string resultPath;
 	readonly List<double> msTimerStartToRelease = [];
 	readonly List<double> msTimerStartToGcEnd = [];
-	readonly List<TemplateCount> onApplyTemplateCounts = [];
+	readonly List<TemplateApplication> templateApplications = [];
 	readonly List<WeakReference> trackedPlatformViews = [];
 
 	Harness(string scenario, int rounds, string resultsDirectory)
@@ -48,10 +48,13 @@ sealed class Harness
 	public void Log(string line) =>
 		File.AppendAllText(progressPath, $"{line}{Environment.NewLine}");
 
-	public void RecordTemplateCount(int round, string checkpoint, int count)
+	public void RecordTemplateCount(int round, string checkpoint, TemplateTracker? tracker)
 	{
-		onApplyTemplateCounts.Add(new TemplateCount($"round {round}: {checkpoint}", count));
-		Log($"round {round} template-count {checkpoint}={count.ToString(CultureInfo.InvariantCulture)}");
+		tracker?.Sample();
+		var roots = tracker?.TemplateRootsSeen ?? -1;
+		var templateChanges = tracker?.TemplateChanges ?? -1;
+		templateApplications.Add(new TemplateApplication($"round {round}: {checkpoint}", roots, templateChanges));
+		Log($"round {round} template-count {checkpoint} roots={roots.ToString(CultureInfo.InvariantCulture)} templateChanges={templateChanges.ToString(CultureInfo.InvariantCulture)}");
 	}
 
 	public void RecordTimerStartToRelease(long timerStart, long releasedAt) =>
@@ -81,7 +84,7 @@ sealed class Harness
 
 		var result = new RunResult(
 			Scenario, Rounds, RoundsCompleted, CollectedInRound, collectedByEnd, TextChangedSeenBeforeRelease, TemplateRootChanged,
-			msTimerStartToRelease, msTimerStartToGcEnd, onApplyTemplateCounts, versions, null);
+			msTimerStartToRelease, msTimerStartToGcEnd, templateApplications, versions, null);
 		File.WriteAllText(resultPath, JsonSerializer.Serialize(result, jsonOptions));
 		Log("finished");
 	}
@@ -90,7 +93,7 @@ sealed class Harness
 	{
 		var result = new RunResult(
 			Scenario, Rounds, RoundsCompleted, CollectedInRound, 0, TextChangedSeenBeforeRelease, TemplateRootChanged,
-			msTimerStartToRelease, msTimerStartToGcEnd, onApplyTemplateCounts, new Dictionary<string, string>(), exception.ToString());
+			msTimerStartToRelease, msTimerStartToGcEnd, templateApplications, new Dictionary<string, string>(), exception.ToString());
 		File.WriteAllText(resultPath, JsonSerializer.Serialize(result, jsonOptions));
 		Log($"error {exception.GetType().Name}: {exception.Message}");
 	}
@@ -118,7 +121,7 @@ sealed class Harness
 		}
 	}
 
-	sealed record TemplateCount(string Checkpoint, int Count);
+	sealed record TemplateApplication(string Checkpoint, int Roots, int TemplateChanges);
 
 	sealed record RunResult(
 		string Scenario,
@@ -130,7 +133,7 @@ sealed class Harness
 		int TemplateRootChanged,
 		IReadOnlyList<double> MsTimerStartToRelease,
 		IReadOnlyList<double> MsTimerStartToGcEnd,
-		IReadOnlyList<TemplateCount> OnApplyTemplateCounts,
+		IReadOnlyList<TemplateApplication> TemplateApplications,
 		IReadOnlyDictionary<string, string> Versions,
 		string? Error);
 }

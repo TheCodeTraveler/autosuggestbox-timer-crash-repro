@@ -101,7 +101,12 @@ static class ScenarioRunner
 			await page.Navigation.PushAsync(hostPage, false);
 		}
 
-		var countAfterHandlerCreated = (searchBar.Handler?.PlatformView as CountingAutoSuggestBox)?.TemplateApplyCount;
+		var tracker = searchBar.Handler?.PlatformView is AutoSuggestBox createdPlatformView ? TemplateTrackingSearchBarHandler.FindTracker(createdPlatformView) : null;
+		if (scenario is Scenario.TemplateCount)
+		{
+			harness.RecordTemplateCount(round, "after-handler-created", tracker);
+		}
+
 		await loadedSource.Task.WaitAsync(stepTimeout);
 		// One yield lets MAUI's own Loaded handler (SearchBarHandler.OnLoaded) finish first.
 		await Task.Yield();
@@ -115,6 +120,7 @@ static class ScenarioRunner
 		if (scenario is Scenario.TextAtConstruction)
 		{
 			timerStart = Stopwatch.GetTimestamp();
+			harness.Log($"round {round} timer-start-approx (after Loaded)");
 		}
 		else
 		{
@@ -144,19 +150,16 @@ static class ScenarioRunner
 			platformView.TextChanged -= onPlatformTextChanged;
 		}
 
-		if (scenario is Scenario.TextAtConstruction)
-		{
-			harness.Log($"round {round} timer-started");
-		}
-
 		if (scenario is Scenario.TemplateCount)
 		{
-			harness.RecordTemplateCount(round, "after-handler-created", countAfterHandlerCreated ?? -1);
-			harness.RecordTemplateCount(round, "after-text-and-delay", (platformView as CountingAutoSuggestBox)?.TemplateApplyCount ?? -1);
+			harness.RecordTemplateCount(round, "after-text-and-delay", tracker);
 		}
 
 		var didTemplateRootChange = !ReferenceEquals(templateRootAtLoaded, GetTemplateRoot(platformView));
+		tracker?.Sample();
+		tracker?.Detach();
 
+		harness.Log($"round {round} releasing");
 		if (hostPage is null)
 		{
 			page.Host.Remove(searchBar);

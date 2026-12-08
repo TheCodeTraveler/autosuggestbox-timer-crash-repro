@@ -23,7 +23,7 @@ function Get-Outcome($directory, $scenario) {
     $isAccessViolation = ($process.exitCodeHex -eq '0xC0000005')
     if ($isAccessViolation) {
         $isMuxFault = ($process.faultingModule -eq 'Microsoft.UI.Xaml.dll') -and ($process.exceptionCode -eq 'c0000005' -or $process.exceptionCode -eq '0xc0000005')
-        $diedInRound = ($process.lastProgressLine -match '^round \d+ (released|collected|survived-window|timer-started)')
+        $diedInRound = ($process.lastProgressLine -match '^round \d+ (releasing|released|collected)')
         $releaseLines = $progress | Where-Object { $_ -match 'released \+(\d+) ms' } | ForEach-Object { [int]([regex]::Match($_, 'released \+(\d+) ms').Groups[1].Value) }
         $hasEarlyRelease = @($releaseLines | Where-Object { $_ -lt 120 }).Count -gt 0
         $detail = "module=$($process.faultingModule) $($process.faultingModuleVersion) offset=$($process.faultOffset) last='$($process.lastProgressLine)'"

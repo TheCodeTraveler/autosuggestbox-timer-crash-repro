@@ -93,18 +93,19 @@ static class ScenarioRunner
 	{
 		var scenario = harness.Scenario;
 		var usesReplay = scenario is Scenario.MauiReplay or Scenario.KeepAlive or Scenario.MauiReplayTemplateCount;
-		var usesCounting = scenario is Scenario.TemplateCount or Scenario.MauiReplayTemplateCount;
+		var usesTracker = scenario is Scenario.TemplateCount or Scenario.MauiReplayTemplateCount;
 
-		var platformView = CreateControl(scenario, usesCounting);
+		var platformView = CreateControl(scenario);
 		var platformViewReference = new WeakReference(platformView);
-		var counting = platformView as CountingAutoSuggestBox;
+		var tracker = usesTracker ? new TemplateTracker() : null;
+		tracker?.Attach(platformView);
 
 		var loadedSource = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		platformView.Loaded += (_, _) => loadedSource.TrySetResult();
 
 		if (scenario is Scenario.MauiReplayTemplateCount)
 		{
-			await ApplyStepsOneAtATimeAsync(harness, round, platformView, counting, MauiReplay.BeforeTreeSteps);
+			await ApplyStepsOneAtATimeAsync(harness, round, platformView, tracker, MauiReplay.BeforeTreeSteps);
 		}
 		else if (usesReplay)
 		{
@@ -117,18 +118,23 @@ static class ScenarioRunner
 			platformView.Text = SampleText;
 		}
 
+		if (scenario is Scenario.EventSubscriptions)
+		{
+			MauiReplay.SubscribeEvents(platformView);
+		}
+
 		host.Children.Add(platformView);
 		await loadedSource.Task.WaitAsync(stepTimeout);
 		await Task.Yield();
 
 		if (scenario is Scenario.MauiReplayTemplateCount)
 		{
-			harness.RecordTemplateCount(round, "after-loaded", counting!.TemplateApplyCount);
-			await ApplyStepsOneAtATimeAsync(harness, round, platformView, counting, MauiReplay.OnLoadedSteps);
+			harness.RecordTemplateCount(round, "after-loaded", tracker);
+			await ApplyStepsOneAtATimeAsync(harness, round, platformView, tracker, MauiReplay.OnLoadedSteps);
 		}
 		else if (scenario is Scenario.TemplateCount)
 		{
-			harness.RecordTemplateCount(round, "after-loaded", counting!.TemplateApplyCount);
+			harness.RecordTemplateCount(round, "after-loaded", tracker);
 		}
 
 		var templateRootAtLoaded = GetTemplateRoot(platformView);
@@ -147,7 +153,6 @@ static class ScenarioRunner
 			}
 			else if (scenario is Scenario.EventSubscriptions)
 			{
-				MauiReplay.SubscribeEvents(platformView);
 				MauiReplay.SubscribeSelectionChanged(platformView);
 			}
 
@@ -172,7 +177,7 @@ static class ScenarioRunner
 			else if (scenario is Scenario.MauiReplayTemplateCount)
 			{
 				await Task.Delay(pastTimerInterval);
-				harness.RecordTemplateCount(round, "after-text-and-delay", counting!.TemplateApplyCount);
+				harness.RecordTemplateCount(round, "after-text-and-delay", tracker);
 			}
 
 			platformView.TextChanged -= onPlatformTextChanged;
@@ -180,22 +185,26 @@ static class ScenarioRunner
 
 		if (scenario is Scenario.TextAtConstruction)
 		{
-			harness.Log($"round {round} timer-started");
+			harness.Log($"round {round} timer-start-approx (after Loaded)");
 		}
 
 		if (scenario is Scenario.TemplateCount)
 		{
 			await Task.Delay(pastTimerInterval);
-			harness.RecordTemplateCount(round, "after-delay", counting!.TemplateApplyCount);
+			harness.RecordTemplateCount(round, "after-delay", tracker);
 		}
 
 		var didTemplateRootChange = !ReferenceEquals(templateRootAtLoaded, GetTemplateRoot(platformView));
+
+		tracker?.Sample();
+		tracker?.Detach();
 
 		if (usesReplay || scenario is Scenario.EventSubscriptions)
 		{
 			MauiReplay.UnsubscribeEvents(platformView);
 		}
 
+		harness.Log($"round {round} releasing");
 		host.Children.Remove(platformView);
 
 		if (scenario is Scenario.KeepAlive)
@@ -206,19 +215,9 @@ static class ScenarioRunner
 		return new RoundOutcome(platformViewReference, timerStart, Stopwatch.GetTimestamp(), didSeeTextChanged, didTemplateRootChange);
 	}
 
-	static AutoSuggestBox CreateControl(string scenario, bool usesCounting)
+	static AutoSuggestBox CreateControl(string scenario)
 	{
-		if (scenario is Scenario.MauiReplayTemplateCount)
-		{
-			return new CountingAutoSuggestBox { AutoMaximizeSuggestionArea = false, QueryIcon = new SymbolIcon(Symbol.Find) };
-		}
-
-		if (usesCounting)
-		{
-			return new CountingAutoSuggestBox();
-		}
-
-		var isReplay = scenario is Scenario.MauiReplay or Scenario.KeepAlive;
+		var isReplay = scenario is Scenario.MauiReplay or Scenario.KeepAlive or Scenario.MauiReplayTemplateCount;
 		return isReplay ? MauiReplay.CreatePlatformView() : new AutoSuggestBox();
 	}
 
@@ -230,14 +229,14 @@ static class ScenarioRunner
 		}
 	}
 
-	static async Task ApplyStepsOneAtATimeAsync(Harness harness, int round, AutoSuggestBox platformView, CountingAutoSuggestBox? counting, IReadOnlyList<MauiReplay.Step> steps)
+	static async Task ApplyStepsOneAtATimeAsync(Harness harness, int round, AutoSuggestBox platformView, TemplateTracker? tracker, IReadOnlyList<MauiReplay.Step> steps)
 	{
 		foreach (var step in steps)
 		{
 			step.Apply(platformView);
 			// Template application needs the UI thread to run layout, so give it a turn before counting.
 			await Task.Delay(30);
-			harness.RecordTemplateCount(round, $"after-{step.Name}", counting?.TemplateApplyCount ?? -1);
+			harness.RecordTemplateCount(round, $"after-{step.Name}", tracker);
 		}
 	}
 

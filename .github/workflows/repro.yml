@@ -17,34 +17,22 @@ jobs:
                 include:
                     -   name: maui 11.0.10 (WinAppSDK 2.5.1)
                         job: maui-11.0.10
-                        project: src/MauiSearchBarRepro/MauiSearchBarRepro.csproj
                         needsMauiWorkload: true
-                        buildArguments: -p:ReproMauiVersion=11.0.10
                     -   name: maui 11.0.20 (WinAppSDK 2.5.1)
                         job: maui-11.0.20
-                        project: src/MauiSearchBarRepro/MauiSearchBarRepro.csproj
                         needsMauiWorkload: true
-                        buildArguments: -p:ReproMauiVersion=11.0.20
                     -   name: maui 11.0.30-ci.inflight.26601.19 (WinAppSDK 2.5.1)
                         job: maui-11.0.30-inflight
-                        project: src/MauiSearchBarRepro/MauiSearchBarRepro.csproj
                         needsMauiWorkload: true
-                        buildArguments: -p:ReproMauiVersion=11.0.30-ci.inflight.26601.19 -p:RestoreAdditionalProjectSources=https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet11/nuget/v3/index.json
                     -   name: maui 11.0.20 (WinAppSDK 2.7.0)
                         job: maui-11.0.20-winappsdk-2.7.0
-                        project: src/MauiSearchBarRepro/MauiSearchBarRepro.csproj
                         needsMauiWorkload: true
-                        buildArguments: -p:ReproMauiVersion=11.0.20 -p:ReproWindowsAppSdkVersion=2.7.0
                     -   name: winui (WinAppSDK 2.5.1)
                         job: winui-2.5.1
-                        project: src/WinUIAutoSuggestBoxRepro/WinUIAutoSuggestBoxRepro.csproj
                         needsMauiWorkload: false
-                        buildArguments: -p:ReproWindowsAppSdkVersion=2.5.1
                     -   name: winui (WinAppSDK 2.7.0)
                         job: winui-2.7.0
-                        project: src/WinUIAutoSuggestBoxRepro/WinUIAutoSuggestBoxRepro.csproj
                         needsMauiWorkload: false
-                        buildArguments: -p:ReproWindowsAppSdkVersion=2.7.0
         steps:
             -   name: Checkout code
                 uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,7 +48,7 @@ jobs:
 
             -   name: Build the app
                 shell: powershell
-                run: dotnet build "${{ matrix.project }}" -c Release -o artifacts/app ${{ matrix.buildArguments }}
+                run: .\eng\repro.ps1 -Job ${{ matrix.job }} -Stage Build
 
             -   name: Record versions
                 if: '!cancelled()'
@@ -68,24 +56,24 @@ jobs:
                 run: |
                     New-Item -ItemType Directory -Force -Path results/${{ matrix.job }} | Out-Null
                     $versions = "results/${{ matrix.job }}/versions.txt"
-                    dotnet --info | Out-File $versions
-                    dotnet workload list | Out-File $versions -Append
-                    "ImageOS=$env:ImageOS ImageVersion=$env:ImageVersion" | Out-File $versions -Append
-                    (Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Out-String) | Out-File $versions -Append
+                    dotnet --info | Out-File $versions -Encoding utf8
+                    dotnet workload list | Out-File $versions -Append -Encoding utf8
+                    "ImageOS=$env:ImageOS ImageVersion=$env:ImageVersion" | Out-File $versions -Append -Encoding utf8
+                    (Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber | Out-String) | Out-File $versions -Append -Encoding utf8
                     $assets = Get-ChildItem -Path src -Recurse -Filter project.assets.json | Select-Object -First 1
                     if ($null -ne $assets) {
                         $libraries = (Get-Content $assets.FullName -Raw | ConvertFrom-Json).libraries.PSObject.Properties.Name
-                        $libraries | Where-Object { $_ -like 'Microsoft.Maui.Controls/*' -or $_ -like 'Microsoft.WindowsAppSDK/*' } | Out-File $versions -Append
+                        $libraries | Where-Object { $_ -like 'Microsoft.Maui.Controls/*' -or $_ -like 'Microsoft.WindowsAppSDK/*' -or $_ -like 'Microsoft.WindowsAppSDK.WinUI/*' -or $_ -like 'Microsoft.Extensions.Logging/*' } | Out-File $versions -Append -Encoding utf8
                     }
 
             -   name: Run scenarios
                 shell: powershell
-                run: .\eng\run-job.ps1 -Job ${{ matrix.job }}
+                run: .\eng\repro.ps1 -Job ${{ matrix.job }} -Stage Run
 
             -   name: Assert results and write the job summary
                 if: '!cancelled()'
                 shell: powershell
-                run: .\eng\assert-results.ps1 -Job ${{ matrix.job }}
+                run: .\eng\repro.ps1 -Job ${{ matrix.job }} -Stage Assert
 
             -   name: Upload results
                 if: always()
